@@ -10,13 +10,20 @@ branching, save/load, and multiple characters on screen at once.
 - [TextMeshPro](https://docs.unity3d.com/Manual/com.unity.textmeshpro.html) (Package Manager)
 - [DOTween](http://dotween.demigiant.com/) (Asset Store, free)
 
-> **About the assembly definitions.** `VNKit.Runtime.asmdef` references an assembly named
-> `DOTween`. Most DOTween installs compile straight into `Assembly-CSharp` and don't ship an
-> asmdef of their own — if that's your case, Unity will report a missing assembly reference.
-> Open **Tools > Demigiant > DOTween Utility Panel > Create ASMDEF** in DOTween's own menu to
-> generate one (it's named `DOTween`), or remove the `"DOTween"` entry from
-> `VNKit/Runtime/VNKit.Runtime.asmdef` and let the scripts compile into the default assembly
-> instead.
+> **About the assembly definitions.** `VNKit.Runtime.asmdef` references two assemblies named
+> `DOTween` and `DOTween.Modules`. Most DOTween installs compile straight into `Assembly-CSharp`
+> and don't ship asmdefs of their own — if that's your case, Unity will report missing assembly
+> references. Open **Tools > Demigiant > DOTween Utility Panel > Create ASMDEF** in DOTween's own
+> menu to generate both (DOTween's core assembly plus its UI/physics/audio "modules" assembly,
+> which is where `Image.DOFade`, `RectTransform.DOAnchorPos`/`DOPunchScale`/`DOShakeAnchorPos` and
+> `CanvasGroup.DOFade` — all used throughout VNKit's runtime — actually live), or remove both
+> entries from `VNKit/Runtime/VNKit.Runtime.asmdef` and let the scripts compile into the default
+> assembly instead.
+>
+> The new Input System package (`com.unity.inputsystem`) needs no asmdef change: `VNPlayerSetup`
+> looks up `InputSystemUIInputModule` by reflection when `ENABLE_INPUT_SYSTEM` is defined, instead
+> of referencing `Unity.InputSystem` directly, so `VNKit.Editor.asmdef` compiles the same whether
+> or not that package is installed.
 
 ## Installing
 
@@ -49,10 +56,12 @@ Every frame has a **kind**, picked from the `Kind` dropdown in its inspector:
 - **Story** — an ordinary frame, everything above applies.
 - **Start** — the story's entry point. Every new story asset gets exactly one of these
   automatically (there's nothing to configure in an empty graph otherwise). It has no content of
-  its own: it plays its own **entrance fade** over a black screen (duration/delay/ease, no exotic
-  slide/scale/punch types — just a plain fade, since this covers the whole screen) and then
-  automatically continues to its **Next** port's target. No player click is needed. Only one Start
-  frame is expected per story; the **Validation** panel flags it if you have zero or more than one.
+  its own: it jumps straight to its **Next** port's target — which renders immediately, same as any
+  other frame — and plays its own **entrance fade** (duration/delay/ease, no exotic slide/scale/
+  punch types — just a plain fade, since this covers the whole screen) on top of it, so the fade
+  reveals the first frame instead of uncovering a black gap. No player click is needed. Only one
+  Start frame is expected per story, and nothing should link *into* one; the **Validation** panel
+  flags a missing/duplicated Start frame and any link that targets one.
 - **End** — a terminal frame: it has no outgoing link at all. It plays its own **exit fade**, then
   either loads a Unity scene (if **Scene To Load** parses to a non-negative build index) or just
   stays on the now-opaque black screen and ends the story (`VNPlayer.onStoryEnd` fires). Leave
@@ -171,8 +180,12 @@ undo/redo).
 - A story created before this version's Start/End frames won't have a Start frame; the runtime
   falls back to the first frame in the list (same as before), but it's worth adding a proper Start
   frame via the graph's right-click menu so the entrance fade and the Validation panel both work.
-- Nothing stops you from dragging a link *into* a Start frame from elsewhere in the graph - don't;
-  it's meant to be the one frame nothing else points to.
+  `VNPlayer` resets its curtain at the top of `Play()`/`ApplyState()` either way, so a story without
+  a Start frame can never get stuck on a curtain an earlier playthrough's End frame left opaque.
+- The Validation panel flags any link that targets a Start frame (nothing should link into one),
+  but it can't stop you from creating one in the first place — fix flagged links before shipping.
+- No automated tests, CI, or `package.json` (so VNKit isn't installable as a UPM package yet) —
+  drop the `VNKit` folder under `Assets` as described above instead.
 
 ## License
 

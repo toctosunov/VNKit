@@ -53,6 +53,20 @@ namespace VNKit
                 .OnComplete(() => onDone?.Invoke());
         }
 
+        /// <summary>
+        /// Forces the curtain back to its resting state: hidden and fully transparent, any running
+        /// fade killed immediately. Call this whenever playback starts or jumps to an arbitrary frame
+        /// (Play/ApplyState), so a curtain left opaque by a previous End frame can never persist into
+        /// a new playthrough that doesn't happen to pass through a Start frame.
+        /// </summary>
+        public void Hide()
+        {
+            if (curtain == null) return;
+            curtain.DOKill();
+            SetAlpha(0f);
+            curtain.enabled = false;
+        }
+
         void SetAlpha(float a)
         {
             var c = curtain.color;

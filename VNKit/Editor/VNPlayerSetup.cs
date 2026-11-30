@@ -119,7 +119,15 @@ namespace VNKitEditor
             if (Object.FindFirstObjectByType<EventSystem>() != null) return;
             var es = new GameObject("EventSystem", typeof(EventSystem));
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
-            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+            // Added via reflection rather than a compile-time reference: VNKit.Editor.asmdef doesn't
+            // (and shouldn't) list "Unity.InputSystem", since plenty of projects never install that
+            // package at all. Reflection lets this branch work when the package IS present without
+            // breaking compilation when it isn't.
+            var inputModuleType =
+                System.Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem.UI")
+                ?? System.Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
+            if (inputModuleType != null) es.AddComponent(inputModuleType);
+            else es.AddComponent<StandaloneInputModule>();
 #else
             es.AddComponent<StandaloneInputModule>();
 #endif

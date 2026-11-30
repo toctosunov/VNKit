@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -104,6 +105,10 @@ namespace VNKit
             Variables.Init(story);
             audio.Reset();
             activeBg = null;
+            // A previous playthrough may have ended with the curtain left opaque (End frame's
+            // FadeOut). If this story has no Start frame, Show() never touches the curtain at all,
+            // so without this reset the screen would stay permanently black.
+            curtainController.Hide();
 
             var start = story.GetStartNode();
             if (start == null) { End(); return; }
@@ -172,10 +177,17 @@ namespace VNKit
             textPresenter.Show(story, n, OnTextDone);
         }
 
-        /// <summary>No content of its own: just a curtain fade-in, then automatically moves to nextId.</summary>
+        /// <summary>
+        /// No content of its own: it jumps straight to its target frame (which renders its background,
+        /// characters and text as usual, resetting anything left over from a previous playthrough) and
+        /// plays its entrance fade *on top* of that already-rendered content, so the fade reveals the
+        /// real first frame instead of uncovering a black/empty scene that only appears once the fade
+        /// finishes.
+        /// </summary>
         void ShowStart(VNNodeData n)
         {
-            curtainController.FadeIn(n.startFade, () => GoTo(n.nextId));
+            GoTo(n.nextId);
+            curtainController.FadeIn(n.startFade, null);
         }
 
         /// <summary>
@@ -187,9 +199,18 @@ namespace VNKit
             curtainController.FadeOut(n.endFade, () =>
             {
                 if (int.TryParse(n.endSceneToLoad, out int sceneIndex) && sceneIndex >= 0)
+                {
+                    // Tweens on objects the scene load destroys are harmless on their own, but kill
+                    // everything explicitly rather than relying on DOTween's safe-mode cleanup so a
+                    // stray OnComplete/OnUpdate can't fire mid-transition (e.g. music crossfade,
+                    // choice-button punches) and touch something that's going away.
+                    DOTween.KillAll();
                     UnityEngine.SceneManagement.SceneManager.LoadScene(sceneIndex);
+                }
                 else
+                {
                     End();
+                }
             });
         }
 
@@ -310,6 +331,7 @@ namespace VNKit
             Variables.Restore(data.varNames, data.varValues);
             audio.Reset();
             activeBg = null;
+            curtainController.Hide();
 
             var node = story.GetNode(data.currentNodeId);
             if (node == null && story.nodes.Count > 0) node = story.nodes[0];

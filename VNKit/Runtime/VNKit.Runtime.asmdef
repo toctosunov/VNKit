@@ -3,7 +3,8 @@
     "rootNamespace": "VNKit",
     "references": [
         "Unity.TextMeshPro",
-        "DOTween"
+        "DOTween",
+        "DOTween.Modules"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

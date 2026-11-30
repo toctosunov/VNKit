@@ -53,7 +53,12 @@ namespace VNKitEditor
             }
 
             var ids = new HashSet<string>();
-            foreach (var n in story.nodes) ids.Add(n.id);
+            var kindById = new Dictionary<string, VNNodeKind>();
+            foreach (var n in story.nodes)
+            {
+                ids.Add(n.id);
+                kindById[n.id] = n.kind;
+            }
 
             foreach (var n in story.nodes)
             {
@@ -67,6 +72,8 @@ namespace VNKitEditor
                 {
                     if (string.IsNullOrEmpty(n.nextId) || !ids.Contains(n.nextId))
                         issues.Add(Error($"\"{label}\" (Start) doesn't link to a frame yet.", n.id));
+                    else
+                        CheckNotStart(issues, n.id, n.nextId, kindById, $"\"{label}\" (Start)");
                 }
                 else if (n.choices.Count > 0)
                 {
@@ -75,6 +82,8 @@ namespace VNKitEditor
                         var target = n.choices[i].targetId;
                         if (string.IsNullOrEmpty(target) || !ids.Contains(target))
                             issues.Add(Error($"\"{label}\": choice {i + 1} (\"{n.choices[i].text}\") doesn't link to a frame.", n.id));
+                        else
+                            CheckNotStart(issues, n.id, target, kindById, $"\"{label}\": choice {i + 1} (\"{n.choices[i].text}\")");
                     }
                 }
                 else if (n.branches.Count > 0)
@@ -84,13 +93,21 @@ namespace VNKitEditor
                         var target = n.branches[i].targetId;
                         if (string.IsNullOrEmpty(target) || !ids.Contains(target))
                             issues.Add(Error($"\"{label}\": branch {i + 1} doesn't link to a frame.", n.id));
+                        else
+                            CheckNotStart(issues, n.id, target, kindById, $"\"{label}\": branch {i + 1}");
                     }
                     if (!string.IsNullOrEmpty(n.nextId) && !ids.Contains(n.nextId))
                         issues.Add(Error($"\"{label}\": fallback Next link doesn't point to a frame.", n.id));
+                    else if (!string.IsNullOrEmpty(n.nextId))
+                        CheckNotStart(issues, n.id, n.nextId, kindById, $"\"{label}\": fallback Next link");
                 }
                 else if (!string.IsNullOrEmpty(n.nextId) && !ids.Contains(n.nextId))
                 {
                     issues.Add(Error($"\"{label}\": Next link doesn't point to a frame.", n.id));
+                }
+                else if (!string.IsNullOrEmpty(n.nextId))
+                {
+                    CheckNotStart(issues, n.id, n.nextId, kindById, $"\"{label}\": Next link");
                 }
             }
 
@@ -104,6 +121,19 @@ namespace VNKitEditor
             }
 
             return issues;
+        }
+
+        /// <summary>
+        /// Flags a link that points at a Start-kind frame. Nothing should ever link INTO Start - it's
+        /// meant to be the one frame nothing else points to - because the DFS/timeline order and the
+        /// runtime's own entry point both assume Start is only ever reached as the root.
+        /// </summary>
+        static void CheckNotStart(List<VNValidationIssue> issues, string ownerId, string targetId,
+            Dictionary<string, VNNodeKind> kindById, string linkLabel)
+        {
+            if (kindById.TryGetValue(targetId, out var targetKind) && targetKind == VNNodeKind.Start)
+                issues.Add(Error($"{linkLabel} links into a Start frame - nothing should link into Start. " +
+                                  "Point it at the frame after Start instead.", ownerId));
         }
 
         static VNValidationIssue Error(string message, string nodeId) =>
