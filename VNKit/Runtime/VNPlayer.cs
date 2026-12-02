@@ -52,16 +52,38 @@ namespace VNKit
         [Tooltip("On: after the question text is read, a click replaces it with the answers. Off: answers replace the text right away.")]
         public bool choicesAfterClick = true;
 
+        [Header("Backlog")]
+        [Tooltip("The ScrollRect's Content transform the backlog's rows are instantiated under. Optional: the backlog is still recorded (Backlog/ToggleBacklog still work) even without this, it just has nothing to render into.")]
+        public RectTransform backlogContainer;
+        [Tooltip("Row template: one TMP_Text per past line, formatted as \"Speaker: text\" (or just the text with no speaker).")]
+        public TMP_Text backlogEntryTemplate;
+        [Tooltip("The whole backlog panel (background + scroll view), toggled on/off by ToggleBacklog(). Optional.")]
+        public GameObject backlogPanel;
+        [Tooltip("Oldest entries are dropped past this many.")]
+        public int maxBacklogEntries = 200;
+
+        [Header("Auto / Skip")]
+        [Tooltip("Advances on its own once a frame's text has finished typing and no choice is waiting to be picked. Never auto-picks a choice.")]
+        public bool autoPlay;
+        [Tooltip("Extra pause, in seconds, after the typewriter finishes before auto-play advances.")]
+        public float autoPlayDelay = 1.2f;
+        [Tooltip("Instantly advances through frames already seen this session. Turns itself off the moment it reaches a frame not seen yet, or a choice.")]
+        public bool skipEnabled;
+
         public UnityEvent onStoryEnd;
 
         /// <summary>The story's variables for the current playthrough. Also what conditions/effects read and write.</summary>
         public VNVariables Variables { get; } = new VNVariables();
+
+        /// <summary>Every past line shown this playthrough, oldest first. Cleared by Play(), not by ApplyState().</summary>
+        public IReadOnlyList<VNBacklogEntry> Backlog => backlogEntries;
 
         VNVisualLayerController visuals;
         VNTextPresenter textPresenter;
         VNChoicePresenter choicePresenter;
         VNAudioController audio;
         VNCurtainController curtainController;
+        VNBacklogPresenter backlogPresenter;
 
         List<VNNodeData> order = new List<VNNodeData>();
         readonly Dictionary<string, int> orderIndex = new Dictionary<string, int>();
@@ -70,6 +92,10 @@ namespace VNKit
         VNClip activeBg;
         bool waitingForChoices;
 
+        readonly List<VNBacklogEntry> backlogEntries = new List<VNBacklogEntry>();
+        readonly HashSet<string> seenNodeIds = new HashSet<string>();
+        float autoPlayTimer;
+
         void Awake()
         {
             visuals = new VNVisualLayerController(backgroundImage, singleImage, leftCharacterImage, centerCharacterImage, rightCharacterImage);
@@ -77,6 +103,7 @@ namespace VNKit
             choicePresenter = new VNChoicePresenter(choicesContainer, choiceButtonTemplate);
             audio = new VNAudioController(musicSource, sfxSource);
             curtainController = new VNCurtainController(curtain);
+            backlogPresenter = new VNBacklogPresenter(backlogContainer, backlogEntryTemplate);
 
             choicePresenter.AlignToBody(textPresenter.PanelTransform, textPresenter.BodyRect);
             if (advanceButton) advanceButton.onClick.AddListener(Advance);
@@ -90,6 +117,33 @@ namespace VNKit
             if (playOnStart && story != null) Play(story);
         }
 
+        void Update()
+        {
+            if (current == null || story == null || current.kind != VNNodeKind.Story) return;
+            bool choicesPending = waitingForChoices || (currentEligibleChoices != null && currentEligibleChoices.Count > 0);
+            if (choicesPending) return;   // neither auto-play nor skip ever picks a choice for the player
+
+            if (skipEnabled)
+            {
+                autoPlayTimer = 0f;
+                if (textPresenter.Typing) { textPresenter.SkipTyping(); return; }
+                if (!seenNodeIds.Contains(current.id)) { skipEnabled = false; return; }   // never silently consume unread content
+                GoTo(ResolveNext(current));
+                return;
+            }
+
+            if (autoPlay)
+            {
+                if (textPresenter.Typing) { autoPlayTimer = 0f; return; }
+                autoPlayTimer += Time.deltaTime;
+                if (autoPlayTimer >= autoPlayDelay)
+                {
+                    autoPlayTimer = 0f;
+                    GoTo(ResolveNext(current));
+                }
+            }
+        }
+
         // ---------------------------------------------------------------- flow
 
         public void Play(VNStory s)
@@ -99,6 +153,7 @@ namespace VNKit
                 Debug.LogWarning("VNPlayer: Play() called with a null story.", this);
                 return;
             }
+            bool sameStory = story == s;
             story = s;
             order = story.GetOrderedNodes();
             RebuildOrderIndex();
@@ -109,6 +164,14 @@ namespace VNKit
             // FadeOut). If this story has no Start frame, Show() never touches the curtain at all,
             // so without this reset the screen would stay permanently black.
             curtainController.Hide();
+
+            // A fresh playthrough always starts with an empty backlog. The seen-set, though, only
+            // resets when the story itself changes - keep it across Restart()/re-Play()-ing the same
+            // story so skip stays useful right after a restart.
+            backlogEntries.Clear();
+            backlogPresenter.Clear();
+            if (!sameStory) seenNodeIds.Clear();
+            autoPlayTimer = 0f;
 
             var start = story.GetStartNode();
             if (start == null) { End(); return; }
@@ -167,6 +230,16 @@ namespace VNKit
             if (n.kind == VNNodeKind.End) { ShowEnd(n); return; }
 
             VNVariableOp.ApplyAll(n.onEnterEffects, Variables);
+
+            // Recorded the instant the frame is shown - independent of the typewriter and of
+            // skip/auto-play - so the backlog always has the full line and the seen-set is accurate
+            // even when the player skips past the typewriter or the whole frame.
+            seenNodeIds.Add(n.id);
+            if (!string.IsNullOrWhiteSpace(n.text) || !string.IsNullOrWhiteSpace(n.speaker))
+            {
+                backlogEntries.Add(new VNBacklogEntry(n.id, n.speaker, n.text));
+                if (backlogEntries.Count > maxBacklogEntries) backlogEntries.RemoveAt(0);
+            }
 
             int idx = IndexOfId(n.id);
             activeBg = FindClip(VNTrack.Background, idx);
@@ -299,6 +372,27 @@ namespace VNKit
             currentEligibleChoices = null;
             GoTo(choice.targetId);
         }
+
+        // ---------------------------------------------------------------- backlog / auto / skip
+
+        /// <summary>Shows/hides the backlog panel, refreshing its rows from the current Backlog when opened.</summary>
+        public void ToggleBacklog()
+        {
+            if (backlogPanel == null) return;
+            bool opening = !backlogPanel.activeSelf;
+            backlogPanel.SetActive(opening);
+            if (opening) backlogPresenter.Show(backlogEntries);
+        }
+
+        /// <summary>Convenience for UI wiring: a single Button's onClick can call this without a bool hookup.</summary>
+        public void SetAutoPlay(bool on)
+        {
+            autoPlay = on;
+            autoPlayTimer = 0f;
+        }
+
+        /// <summary>Convenience for UI wiring, same reasoning as <see cref="SetAutoPlay"/>.</summary>
+        public void SetSkip(bool on) => skipEnabled = on;
 
         // ---------------------------------------------------------------- save / load
 

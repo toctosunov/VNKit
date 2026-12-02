@@ -158,4 +158,9 @@ simply default to off).
 
 ## Changes during implementation
 
-*(filled in after the fact if the shipped code ends up deviating from this spec; empty for now)*
+- The spec said the AUTO/SKIP buttons reflect state "via its own color... not a separate `Toggle`
+  component" but didn't nail down how the tint gets refreshed at runtime. Shipped as a small new
+  `VNAutoSkipButtons` MonoBehaviour (`VNKit/Runtime/VNAutoSkipButtons.cs`): wires both buttons'
+  `onClick` to `SetAutoPlay`/`SetSkip` and tints them every frame from `player.autoPlay`/
+  `player.skipEnabled`. Added by `VNPlayerSetup` alongside `VNPlayer` on the generated root object.
+  Everything else matches the spec as written.

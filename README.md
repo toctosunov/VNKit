@@ -134,6 +134,24 @@ Saves are plain JSON under `Application.persistentDataPath/VNSaves/`, holding th
 and a snapshot of every story variable — not a reference to the story asset itself, so you supply
 that the same way you would any other scene reference.
 
+### Backlog, auto-play, skip
+
+- **Backlog** — a read-only log of every line shown this playthrough. The generated UI's **LOG**
+  button opens a scrollable panel; `player.Backlog` (an `IReadOnlyList<VNBacklogEntry>`) gives you
+  the same data for a custom UI. It's not a rewind — clicking a past line doesn't resume play from
+  there, it's just something to re-read.
+- **Auto-play** — toggle with the **AUTO** button, or `player.SetAutoPlay(true)` /
+  `player.autoPlay`. Once a frame's text finishes typing, it waits `player.autoPlayDelay` seconds
+  (default 1.2) and advances on its own — but it never picks a choice for you; the moment one
+  appears, auto-play stops dead and waits for a click like normal.
+- **Skip** — toggle with the **SKIP** button, or `player.SetSkip(true)` / `player.skipEnabled`.
+  Instantly advances through frames **already seen this session**, and turns itself off the moment
+  it reaches a frame that hasn't been shown yet (so it can never consume unread content for you) or
+  a choice. Most useful right after loading a save or backing up to try a different branch.
+
+Both only touch frames; neither of them is persisted — reloading the scene, or the game, resets
+what's "seen" and clears the backlog (see Known limitations).
+
 ## Editor validation
 
 The story editor's inspector shows a **Validation** panel: dangling choice/branch/next links,
@@ -153,7 +171,9 @@ VNKit/
 │   ├── VNTextPresenter.cs           speaker/body text, style, typewriter
 │   ├── VNChoicePresenter.cs         pooled choice buttons
 │   ├── VNAudioController.cs         music crossfade, sfx
-│   └── VNCurtainController.cs       full-screen fade for Start/End frames
+│   ├── VNCurtainController.cs       full-screen fade for Start/End frames
+│   ├── VNBacklogEntry.cs / VNBacklogPresenter.cs   dialogue backlog (pooled rows)
+│   └── VNAutoSkipButtons.cs         wires/tints the generated AUTO/SKIP buttons
 └── Editor/
     ├── VNStoryEditorWindow.cs       main window: graph + inspector + timeline
     ├── VNGraphView.cs / VNNodeView.cs / VNPort.cs   the node graph
@@ -176,7 +196,9 @@ undo/redo).
 ## Known limitations
 
 - No localization: all story text lives directly on the `VNStory` asset.
-- No dialogue log/backlog or auto-play/skip.
+- The backlog and the skip feature's "seen" set are session-only: neither is part of
+  `VNSaveData`/`VNSaveSystem`, so they don't survive a domain reload or an app restart — right
+  after loading a save in a fresh session, everything reads as unseen until shown again.
 - A story created before this version's Start/End frames won't have a Start frame; the runtime
   falls back to the first frame in the list (same as before), but it's worth adding a proper Start
   frame via the graph's right-click menu so the entrance fade and the Validation panel both work.

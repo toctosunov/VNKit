@@ -78,11 +78,89 @@ namespace VNKitEditor
             Stretch(choiceLabel.rectTransform);
             template.gameObject.SetActive(false);
 
-            // full-screen fade used by Start (fade in) / End (fade out) frames. Added last so it
-            // stacks visually above the background/characters/text panel; raycastTarget stays off
-            // (set in VNCurtainController) so it never blocks clicks to the advance button beneath it.
+            // top-left: toggles the backlog panel
+            var logBtnImg = NewImage("LogButton", root.transform, new Color(0.12f, 0.12f, 0.16f, 0.85f), true);
+            Anchor(logBtnImg.rectTransform, 0.015f, 0.93f, 0.09f, 0.985f);
+            var logBtn = logBtnImg.gameObject.AddComponent<Button>();
+            var logBtnLabel = NewText("Label", logBtnImg.transform, 22f, FontStyles.Bold, TextAlignmentOptions.Center);
+            Stretch(logBtnLabel.rectTransform);
+            logBtnLabel.text = "LOG";
+
+            // top-right: auto-play / skip toggles. Tinted at runtime by VNAutoSkipButtons to reflect state.
+            var autoBtnImg = NewImage("AutoButton", root.transform, new Color(0.15f, 0.15f, 0.2f, 0.85f), true);
+            Anchor(autoBtnImg.rectTransform, 0.84f, 0.93f, 0.915f, 0.985f);
+            autoBtnImg.gameObject.AddComponent<Button>();
+            var autoLabel = NewText("Label", autoBtnImg.transform, 20f, FontStyles.Bold, TextAlignmentOptions.Center);
+            Stretch(autoLabel.rectTransform);
+            autoLabel.text = "AUTO";
+
+            var skipBtnImg = NewImage("SkipButton", root.transform, new Color(0.15f, 0.15f, 0.2f, 0.85f), true);
+            Anchor(skipBtnImg.rectTransform, 0.925f, 0.93f, 0.985f, 0.985f);
+            skipBtnImg.gameObject.AddComponent<Button>();
+            var skipLabel = NewText("Label", skipBtnImg.transform, 20f, FontStyles.Bold, TextAlignmentOptions.Center);
+            Stretch(skipLabel.rectTransform);
+            skipLabel.text = "SKIP";
+
+            // full-screen fade used by Start (fade in) / End (fade out) frames. Added after the HUD
+            // buttons above (so it visually covers them during a transition, same as everything else
+            // in the scene) but before the backlog panel below (a modal the player opened on purpose
+            // shouldn't be hidden by an unrelated story transition). raycastTarget stays off (set in
+            // VNCurtainController) so it never blocks clicks to the advance button beneath it.
             var curtain = NewImage("Curtain", root.transform, Color.black, false);
             Stretch(curtain.rectTransform);
+
+            // backlog panel: full-screen modal, topmost so it covers everything (including the
+            // curtain) while open. Its own raycastTarget stays on, so it blocks clicks to the scene
+            // underneath while it's up.
+            var logPanel = NewImage("BacklogPanel", root.transform, new Color(0f, 0f, 0f, 0.85f), true);
+            Stretch(logPanel.rectTransform);
+            logPanel.gameObject.SetActive(false);
+
+            var logTitle = NewText("Title", logPanel.transform, 36f, FontStyles.Bold, TextAlignmentOptions.Center);
+            Anchor(logTitle.rectTransform, 0.08f, 0.9f, 0.82f, 0.98f);
+            logTitle.text = "Backlog";
+
+            var closeBtnImg = NewImage("CloseButton", logPanel.transform, new Color(0.3f, 0.15f, 0.15f, 0.95f), true);
+            Anchor(closeBtnImg.rectTransform, 0.85f, 0.91f, 0.95f, 0.97f);
+            var closeBtn = closeBtnImg.gameObject.AddComponent<Button>();
+            var closeLabel = NewText("Label", closeBtnImg.transform, 22f, FontStyles.Bold, TextAlignmentOptions.Center);
+            Stretch(closeLabel.rectTransform);
+            closeLabel.text = "Close";
+
+            var scrollRt = NewRect("ScrollView", logPanel.transform);
+            Anchor(scrollRt, 0.08f, 0.08f, 0.92f, 0.88f);
+            var scrollRect = scrollRt.gameObject.AddComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+
+            var viewportRt = NewRect("Viewport", scrollRt);
+            Stretch(viewportRt);
+            viewportRt.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.02f);
+            var mask = viewportRt.gameObject.AddComponent<Mask>();
+            mask.showMaskGraphic = false;
+
+            var logContent = NewRect("Content", viewportRt);
+            logContent.anchorMin = new Vector2(0f, 1f);
+            logContent.anchorMax = new Vector2(1f, 1f);
+            logContent.pivot = new Vector2(0.5f, 1f);
+            logContent.anchoredPosition = Vector2.zero;
+            var logLayout = logContent.gameObject.AddComponent<VerticalLayoutGroup>();
+            logLayout.spacing = 6f;
+            logLayout.childAlignment = TextAnchor.UpperLeft;
+            logLayout.childControlWidth = true;
+            logLayout.childControlHeight = true;
+            logLayout.childForceExpandWidth = true;
+            logLayout.childForceExpandHeight = false;
+            logLayout.padding = new RectOffset(8, 8, 8, 8);
+            var logFitter = logContent.gameObject.AddComponent<ContentSizeFitter>();
+            logFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scrollRect.viewport = viewportRt;
+            scrollRect.content = logContent;
+
+            var logRowTemplate = NewText("Row", logContent, 26f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+            var rowFitter = logRowTemplate.gameObject.AddComponent<ContentSizeFitter>();
+            rowFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            logRowTemplate.gameObject.SetActive(false);
 
             // audio
             var music = root.AddComponent<AudioSource>();
@@ -106,6 +184,17 @@ namespace VNKitEditor
             player.musicSource = music;
             player.sfxSource = sfx;
             player.curtain = curtain;
+            player.backlogContainer = logContent;
+            player.backlogEntryTemplate = logRowTemplate;
+            player.backlogPanel = logPanel.gameObject;
+
+            logBtn.onClick.AddListener(player.ToggleBacklog);
+            closeBtn.onClick.AddListener(player.ToggleBacklog);
+
+            var autoSkip = root.AddComponent<VNAutoSkipButtons>();
+            autoSkip.player = player;
+            autoSkip.autoButton = autoBtnImg;
+            autoSkip.skipButton = skipBtnImg;
 
             EnsureEventSystem();
 
