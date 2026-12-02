@@ -15,3 +15,4 @@ before any code exists for it.
 ## Features
 
 - [`backlog-auto-skip.md`](features/backlog-auto-skip.md) — dialogue backlog, auto-play, skip.
+- [`save-load-controller.md`](features/save-load-controller.md) — the controller behind a save/load screen's buttons.
