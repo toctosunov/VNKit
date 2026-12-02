@@ -52,4 +52,8 @@ screen will be wired to once that screen exists.
 
 ## Changes during implementation
 
-*(filled in after the fact if the shipped code ends up deviating from this spec; empty for now)*
+Shipped exactly as specified: `VNSaveLoadController.cs` + a small `VNSaveSlotInfo.cs` struct file
+(split out rather than nested, so other code/UI can reference the struct without pulling in the
+controller). `VNSaveSlotEvent` (the serializable `UnityEvent<int>` subclass) lives in the same file
+as the controller since nothing else needs it independently. README's Concepts > Save / load
+section documents the controller's API. No UI was built, per the spec's non-goals.

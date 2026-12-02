@@ -134,6 +134,13 @@ Saves are plain JSON under `Application.persistentDataPath/VNSaves/`, holding th
 and a snapshot of every story variable — not a reference to the story asset itself, so you supply
 that the same way you would any other scene reference.
 
+Add a `VNSaveLoadController` to the same GameObject as `VNPlayer` to wire save/load up to UI
+buttons instead of calling `VNSaveSystem` from code: it exposes `SaveSlot(int)` / `LoadSlot(int)` /
+`DeleteSlot(int)` / `HasSave(int)` / `GetSlotInfo(int)` (slot metadata for a slot-list UI, without
+that UI needing to know about `VNSaveData`) plus `onSaved`/`onLoaded`/`onLoadFailed`/`onDeleted`
+events — a `Button.onClick` can bind straight to e.g. `SaveSlot(0)` from the Inspector, no extra
+script needed per button. It doesn't build a save-screen UI itself, just the controller behind one.
+
 ### Backlog, auto-play, skip
 
 - **Backlog** — a read-only log of every line shown this playthrough. The generated UI's **LOG**
@@ -173,7 +180,8 @@ VNKit/
 │   ├── VNAudioController.cs         music crossfade, sfx
 │   ├── VNCurtainController.cs       full-screen fade for Start/End frames
 │   ├── VNBacklogEntry.cs / VNBacklogPresenter.cs   dialogue backlog (pooled rows)
-│   └── VNAutoSkipButtons.cs         wires/tints the generated AUTO/SKIP buttons
+│   ├── VNAutoSkipButtons.cs         wires/tints the generated AUTO/SKIP buttons
+│   └── VNSaveLoadController.cs / VNSaveSlotInfo.cs   save/load screen's button-facing API
 └── Editor/
     ├── VNStoryEditorWindow.cs       main window: graph + inspector + timeline
     ├── VNGraphView.cs / VNNodeView.cs / VNPort.cs   the node graph
